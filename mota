@@ -1,0 +1,240 @@
+# BÁO CÁO PHÂN TÍCH TOÀN DIỆN HỆ THỐNG WEBSITE TRUNG TÂM Y TẾ
+*(Hệ thống Cổng Thông tin điện tử, Đăng ký khám trực tuyến và Quản trị nội dung CMS)*
+
+Báo cáo này cung cấp cái nhìn chi tiết và toàn diện về cả hai phần **Backend** (xây dựng bằng ngôn ngữ Go và cơ sở dữ liệu MySQL) và **Frontend** (xây dựng bằng Next.js, TypeScript và Tailwind CSS) của dự án. Tài liệu được biên soạn bằng ngôn ngữ tự nhiên, dễ đọc và dễ hiểu nhất.
+
+---
+
+## MỤC LỤC
+1. [TỔNG QUAN HỆ THỐNG](#1-tổng-quan-hệ-thống)
+2. [PHÂN TÍCH CHI TIẾT BACKEND (SERVER GO & MYSQL)](#2-phân-tích-chi-tiết-backend-server-go--mysql)
+   - [Kiến trúc & Công nghệ](#kiến-trúc--công-nghệ)
+   - [Thiết kế Cơ sở dữ liệu (Database Schema)](#thiết-kế-cơ-sở-dữ-liệu-database-schema)
+   - [Hệ thống API Endpoints](#hệ-thống-api-endpoints)
+   - [Đăng nhập & Bảo mật](#đăng-nhập--bảo-mật)
+3. [PHÂN TÍCH CHI TIẾT FRONTEND (NEXT.JS & TYPESCRIPT)](#3-phân-tích-chi-tiết-frontend-nextjs--typescript)
+   - [Cấu trúc thư mục & Công nghệ](#cấu-trúc-thư-mục--công-nghệ)
+   - [Giao diện Người dùng (Public Portal)](#giao-diện-người-dùng-public-portal)
+   - [Hệ thống Quản trị (Admin CMS)](#hệ-thống-quản-trị-admin-cms)
+   - [Bộ biên tập tin tức Markdown & Live Preview](#bộ-biên-tập-tin-tức-markdown--live-preview)
+4. [ĐIỂM SÁNG VỀ TRẢI NGHIỆM NGƯỜI DÙNG (UX/UI)](#4-điểm-sáng-về-trải-nghiệm-người-dùng-uxui)
+5. [ĐÁNH GIÁ HỆ THỐNG & ĐỀ XUẤT CẢI TIẾN](#5-đánh-giá-hệ-thống--đề-xuất-cải-tiến)
+
+---
+
+## 1. TỔNG QUAN HỆ THỐNG
+
+Dự án là một hệ thống Website tích hợp hai cổng thông tin chính:
+*   **Cổng Thông tin Y khoa công cộng (Frontend):** Dành cho người bệnh và người dân tra cứu thông tin y tế, lịch trực của bác sĩ, cơ cấu khoa phòng, bảng giá dịch vụ khám chữa bệnh, danh mục thuốc Bảo hiểm Y tế (BHYT), đơn thuốc điện tử liên thông quốc gia, và đăng ký lịch hẹn khám trực tuyến.
+*   **Cổng Quản trị nội dung CMS (Admin Panel):** Dành cho cán bộ quản lý cập nhật thông tin giới thiệu trung tâm y tế, cơ cấu tổ chức khoa phòng, quản lý hồ sơ và lịch trực bác sĩ, viết tin tức hoạt động y tế, thông báo tuyển dụng, văn bản đấu thầu và cấu hình hệ thống slide ảnh banner truyền thông ở trang chủ.
+
+Hệ thống hoạt động theo mô hình **Client-Server tách biệt hoàn toàn**:
+*   **Backend** đóng vai trò là một RESTful API Server, chạy độc lập tại cổng `8080`, giao tiếp trực tiếp với cơ sở dữ liệu MySQL và cung cấp các luồng dữ liệu định dạng JSON.
+*   **Frontend** là ứng dụng Single Page Web App chạy bằng Next.js (cổng `3000`), giao tiếp trực tiếp với API Server thông qua giao thức HTTP/HTTPS.
+
+---
+
+## 2. PHÂN TÍCH CHI TIẾT BACKEND (SERVER GO & MYSQL)
+
+### Kiến trúc & Công nghệ
+Backend được lập trình bằng ngôn ngữ **Go (Golang)** - nổi tiếng với hiệu năng cao, chiếm ít tài nguyên phần cứng và xử lý đồng thời (concurrency) cực tốt.
+*   **Không sử dụng framework cồng kềnh:** Go Backend sử dụng bộ định tuyến tiêu chuẩn `net/http` (`http.NewServeMux`) có sẵn của ngôn ngữ giúp tối ưu hóa tốc độ phản hồi API.
+*   **Cơ sở dữ liệu:** Sử dụng thư viện `github.com/go-sql-driver/mysql` chính thức để kết nối đến cơ sở dữ liệu MySQL.
+*   **CORS Middleware:** Backend được trang bị bộ lọc CORS (`corsMiddleware`) cho phép tất cả các nguồn gốc bên ngoài (bao gồm ứng dụng Frontend chạy từ Localhost) gọi API một cách an toàn mà không bị trình duyệt chặn.
+
+### Thiết kế Cơ sở dữ liệu (Database Schema)
+Cơ sở dữ liệu của hệ thống có tên là `pharma_db`. Các bảng dữ liệu được liên kết chặt chẽ nhằm đảm bảo tính toàn vẹn dữ liệu:
+
+```mermaid
+erDiagram
+    DEPARTMENTS ||--o{ DOCTORS : "has"
+    INTRODUCTION {
+        int id PK
+        string title
+        text content
+        timestamp updated_at
+    }
+    DEPARTMENTS {
+        int id PK
+        string name UK
+        text description
+        text functions
+        text work_details
+    }
+    DOCTORS {
+        int id PK
+        string name
+        int department_id FK
+        string degree
+        string experience
+        string schedule
+        string image_url
+    }
+    NEWS {
+        int id PK
+        string category
+        string tag
+        string title
+        string published_date
+        text excerpt
+        text content
+        string icon
+        string image_url
+    }
+    BANNERS {
+        int id PK
+        string title
+        string image_url
+        string link_url
+        int display_order
+        boolean is_active
+        timestamp created_at
+    }
+    USERS {
+        int id PK
+        string username UK
+        string password
+    }
+```
+
+1.  **Bảng `introduction` (Giới thiệu chung):**
+    *   Lưu trữ tiêu đề và nội dung mô tả chi tiết về Trung tâm Y tế.
+    *   Chỉ có duy nhất 1 bản ghi gốc được cập nhật liên tục qua thời gian.
+2.  **Bảng `departments` (Khoa phòng):**
+    *   Lưu trữ các khoa chuyên môn (ví dụ: Khoa Khám bệnh, Khoa Xét nghiệm & CĐHA...).
+    *   Gồm tên khoa, mô tả sơ lược, chức năng nhiệm vụ cụ thể và quy chế giờ giấc làm việc.
+3.  **Bảng `doctors` (Danh sách bác sĩ):**
+    *   Liên kết trực tiếp tới bảng `departments` thông qua khóa ngoại `department_id`.
+    *   Lưu thông tin: tên bác sĩ, học vị (Thạc sĩ, BSCKI, BSCKII...), số năm kinh nghiệm, lịch trực cụ thể trong tuần và đường dẫn ảnh chân dung (`image_url`).
+    *   Thiết lập thuộc tính `ON DELETE CASCADE`: Khi xóa một khoa phòng, toàn bộ bác sĩ trực thuộc khoa đó sẽ tự động được giải phóng khỏi cơ sở dữ liệu để tránh dữ liệu mồ côi.
+4.  **Bảng `news` (Tin tức & Thông báo):**
+    *   Lưu trữ tất cả các bài viết của trung tâm.
+    *   Phân loại theo cột `category` nhận 3 giá trị: `news` (Tin tức hoạt động), `notices` (Thông báo chung), và `procurement` (Đấu thầu & tuyển dụng).
+    *   Lưu trữ cả mô tả ngắn (`excerpt`), nội dung bài viết dưới dạng Markdown (`content`), icon đại diện (dưới dạng emoji) và đường dẫn ảnh bìa bài viết (`image_url`).
+5.  **Bảng `banners` (Ảnh trình chiếu trang chủ):**
+    *   Lưu danh sách hình ảnh chạy banner trượt ở đầu trang chủ, kèm theo thứ tự hiển thị (`display_order`) và trạng thái kích hoạt (`is_active`).
+6.  **Bảng `users` (Tài khoản quản trị):**
+    *   Lưu trữ thông tin đăng nhập của Admin (`username` và `password`).
+    *   Mặc định hệ thống tự động khởi tạo tài khoản quản trị ban đầu (`admin` / `admin123`) ngay khi khởi chạy server nếu bảng trống.
+
+### Hệ thống API Endpoints
+Go Backend mở ra các đường dẫn dữ liệu (Endpoints) phục vụ toàn bộ nghiệp vụ của Frontend:
+
+| Method | Endpoint | Mô tả chức năng |
+| :--- | :--- | :--- |
+| **GET** | `/api/health` | Kiểm tra trạng thái hoạt động của server và kết nối MySQL. |
+| **GET** | `/api/stats` | Trả về các số liệu thống kê: Số giường bệnh (150), Số lượt khám (320), và số liệu động lấy từ DB như tổng số bác sĩ và tổng số khoa phòng. |
+| **GET** | `/api/introduction` | Lấy nội dung giới thiệu của trung tâm. |
+| **PUT** | `/api/introduction` | *(Admin)* Cập nhật nội dung giới thiệu. |
+| **GET** | `/api/departments` | Lấy danh sách toàn bộ khoa phòng kèm số lượng bác sĩ động trực thuộc từng khoa. |
+| **POST** | `/api/departments` | *(Admin)* Thêm mới khoa phòng chuyên môn. |
+| **PUT** | `/api/departments` | *(Admin)* Chỉnh sửa thông tin khoa phòng. |
+| **DELETE**| `/api/departments?id=...`| *(Admin)* Xóa khoa phòng khỏi hệ thống. |
+| **GET** | `/api/doctors` | Lấy danh sách bác sĩ. Hỗ trợ tìm kiếm theo tên hoặc khoa thông qua tham số `?search=...`. |
+| **POST** | `/api/doctors` | *(Admin)* Thêm hồ sơ bác sĩ mới. |
+| **PUT** | `/api/doctors` | *(Admin)* Cập nhật hồ sơ bác sĩ. |
+| **DELETE**| `/api/doctors?id=...` | *(Admin)* Xóa bác sĩ khỏi hệ thống. |
+| **GET** | `/api/news` | Lấy toàn bộ danh sách bài viết. Hoặc lấy chi tiết một bài viết cụ thể nếu truyền thêm tham số `?id=...`. |
+| **POST** | `/api/news` | *(Admin)* Tạo bài viết hoặc thông báo mới. |
+| **PUT** | `/api/news` | *(Admin)* Cập nhật nội dung bài viết. |
+| **DELETE**| `/api/news?id=...` | *(Admin)* Xóa bài viết. |
+| **GET** | `/api/banners` | Lấy danh sách banner đang kích hoạt để trình chiếu. |
+| **POST** | `/api/banners` | *(Admin)* Tạo banner truyền thông mới. |
+| **PUT** | `/api/banners` | *(Admin)* Thay đổi thông tin banner. |
+| **DELETE**| `/api/banners?id=...` | *(Admin)* Xóa banner. |
+| **POST** | `/api/bookings` | Đăng ký đặt lịch khám. Hệ thống tự động tạo mã đặt lịch độc nhất có định dạng `LH-<timestamp>` (ví dụ: `LH-1726002014`), ghi nhận thông tin và trả về phản hồi thành công. |
+| **POST** | `/api/login` | Xác thực tài khoản Admin. |
+
+### Đăng nhập & Bảo mật
+*   **Cơ chế xác thực:** Backend nhận yêu cầu POST chứa `username` và `password`. Nó thực hiện truy vấn trong bảng `users` để đối chiếu thông tin tài khoản.
+*   **Phản hồi xác thực:** Nếu thông tin đăng nhập chính xác, server trả về phản hồi thành công kèm theo một token tĩnh (`admin-session-token-xyz`).
+
+---
+
+## 3. PHÂN TÍCH CHI TIẾT FRONTEND (NEXT.JS & TYPESCRIPT)
+
+### Cấu trúc thư mục & Công nghệ
+Frontend được xây dựng trên nền tảng **Next.js** phiên bản mới nhất sử dụng cấu trúc **App Router** (`src/app`), viết bằng ngôn ngữ **TypeScript** (giúp hạn chế tối đa các lỗi cú pháp và kiểm soát kiểu dữ liệu nghiêm ngặt) kết hợp với công nghệ thiết kế **Tailwind CSS**.
+*   **Quản lý trạng thái (State Management):** Sử dụng các React Hooks tiêu chuẩn như `useState`, `useEffect`, và `useMemo` để lưu trữ dữ liệu tải về từ Backend.
+*   **Điều hướng (Routing):** Sử dụng Router tích hợp sẵn của Next.js, tạo ra các đường dẫn thân thiện và tối ưu hóa SEO.
+
+### Giao diện Người dùng (Public Portal)
+1.  **Trang chủ (`page.tsx`):**
+    *   Tích hợp bộ Carousel tự động xoay vòng ảnh banner lấy động từ API `/api/banners`.
+    *   Hiển thị khối số liệu thống kê động trực quan và widget Khảo sát ý kiến đóng góp của người bệnh (kết quả hiển thị dưới dạng thanh phần trăm tiến trình mượt mà).
+    *   Tích hợp thanh chạy tin nhanh (Marquee) và các lối tắt tiện ích y tế nổi bật.
+2.  **Trang Giới thiệu (`gioi-thieu/page.tsx`):**
+    *   Tải trực tiếp bài giới thiệu dài của trung tâm từ database qua API.
+    *   Hiển thị sơ đồ Giá trị cốt lõi (Tận tâm - An toàn - Uy tín) và tích hợp sẵn nút mở nhanh cửa sổ đăng ký đặt khám trực tiếp.
+3.  **Trang Khoa phòng (`khoa-phong/page.tsx`):**
+    *   Thiết kế chia đôi màn hình: Bên trái là danh mục các khoa phòng, bên phải là thông tin chi tiết của khoa được chọn (bao gồm Giới thiệu, Nhiệm vụ và Quy chế hoạt động).
+    *   Đặc biệt, trang tự động lọc và hiển thị danh sách tất cả các bác sĩ đang công tác tại khoa đó, hiển thị cả lịch trực cụ thể của từng người.
+    *   Đồng bộ hóa với URL dạng `?id=...`, cho phép chia sẻ liên kết trực tiếp đến thông tin khoa cụ thể.
+4.  **Trang Lịch làm việc (`lich-lam-viec/page.tsx`):**
+    *   Bảng tra cứu lịch trực tổng thể của tất cả bác sĩ.
+    *   Người dùng có thể gõ tìm kiếm nhanh theo tên bác sĩ, học vị hoặc lọc theo từng chuyên khoa cụ thể bằng các tab chọn nhanh.
+5.  **Trang Đặt khám Online (`dat-kham/page.tsx`):**
+    *   Quy trình đặt lịch khám thông minh được thiết kế dưới dạng **Biểu mẫu nhiều bước (Multi-step Form)** gồm 4 bước trực quan:
+        1. *Chọn Chuyên khoa & Bác sĩ* (tự động lọc bác sĩ thuộc khoa đã chọn).
+        2. *Chọn Thời gian* (chọn ngày và ca khám Sáng/Chiều, ngăn không cho chọn ngày trong quá khứ).
+        3. *Thông tin Bệnh nhân* (điền họ tên, số điện thoại, số thẻ BHYT và mô tả triệu chứng bệnh).
+        4. *Nhận phiếu khám điện tử* (khi đặt lịch thành công, hiển thị phiếu biên nhận thiết kế dạng cuống vé đứt đoạn đẹp mắt chứa mã hẹn khám `LH-...`).
+6.  **Trang Bảng giá dịch vụ (`bang-gia/page.tsx`):**
+    *   Tải cơ sở dữ liệu viện phí cực kỳ đồ sộ từ file `pricingData.json` (hơn 100KB, chứa hàng ngàn danh mục kỹ thuật y tế).
+    *   Để đảm bảo trang tải nhanh và không bị giật lag, Frontend áp dụng kỹ thuật **Phân trang (Pagination)** kết hợp bộ lọc tìm kiếm tức thời theo tên/mã dịch vụ và phân loại theo chuyên khoa (Xét nghiệm, Siêu âm X-quang, Vật lý trị liệu...).
+7.  **Trang Tra cứu thuốc BHYT (`tra-cuu-thuoc/page.tsx`):**
+    *   Cung cấp cơ sở dữ liệu thuốc được BHYT chi trả.
+    *   Hiển thị rõ ràng phần trăm bảo hiểm thanh toán (100%, 80%, 70%) cùng lời khuyên y khoa/hướng dẫn sử dụng thuốc an toàn cho từng loại hoạt chất.
+8.  **Trang Tra cứu Đơn thuốc điện tử (`don-thuoc/page.tsx`):**
+    *   Người dùng chỉ cần nhập Mã đơn thuốc (ví dụ: `DT-2026-0001`) và số điện thoại liên kết.
+    *   Hệ thống sẽ kết xuất ra mẫu Đơn thuốc điện tử chuẩn chỉnh: Thông tin bệnh nhân, bác sĩ chỉ định, chẩn đoán bệnh theo mã ICD-10 quốc tế, bảng danh sách thuốc chi tiết (tên thuốc, số lượng, cách uống) kèm mã QR quét nhận thuốc tự động tại quầy dược.
+
+### Hệ thống Quản trị (Admin CMS)
+Nằm tại thư mục `admin/`, trang dashboard quản trị tách biệt hoàn toàn giao diện với người dùng bên ngoài:
+*   **Trang đăng nhập (`admin/login/page.tsx`):** Thu thập thông tin tài khoản và gửi yêu cầu xác thực tới Backend. Sau khi thành công, lưu trạng thái đăng nhập vào trình duyệt (`localStorage`) để bảo vệ các tuyến đường quản trị.
+*   **Bảng điều khiển trung tâm (`admin/page.tsx`):**
+    *   Cung cấp màn hình Tổng quan số liệu thống kê tình trạng dữ liệu hệ thống (số khoa, số bác sĩ, số tin bài...).
+    *   *Quản lý Giới thiệu:* Cho phép Admin viết và lưu đè trực tiếp thông tin giới thiệu lên trang chủ.
+    *   *Quản lý Khoa phòng:* Thực hiện trọn vẹn nghiệp vụ **CRUD** (Thêm, Xem, Sửa, Xóa) khoa phòng chuyên môn.
+    *   *Quản lý Bác sĩ:* Thêm/Sửa/Xóa thông tin bác sĩ, chọn khoa phòng trực thuộc thông qua danh sách thả xuống, điền lịch trực và cập nhật ảnh đại diện bác sĩ.
+    *   *Quản lý Banner:* Quản lý kho ảnh trình chiếu slider trang chủ, bật/tắt kích hoạt các ảnh banner.
+    *   *Quản lý Bài viết:* Liệt kê tất cả các bài viết hiện có trong cơ sở dữ liệu kèm theo nút Xóa bài viết nhanh. Nút "Viết bài mới" hoặc "Chỉnh sửa" sẽ mở ra một phân hệ soạn thảo tin tức chuyên sâu.
+
+### Bộ biên tập tin tức Markdown & Live Preview
+Nằm tại `/admin/news/editor/page.tsx`, đây là một trong những tính năng nổi bật nhất của CMS quản trị:
+*   Trang hoạt động ở 2 chế độ: Thêm mới (nếu URL không có tham số) hoặc Chỉnh sửa bài viết cũ (nếu URL chứa `?id=...`, tự động nạp dữ liệu cũ từ API).
+*   **Thanh công cụ soạn thảo nhanh (Markdown Toolbar):** Hỗ trợ viết định dạng chữ đậm (`**`), chữ nghiêng (`*`), tiêu đề H2 (`##`), H3 (`###`), chèn danh sách gạch đầu dòng, liên kết, trích dẫn, hình ảnh chỉ bằng 1 cú click chuột.
+*   **Trình xem trước thời gian thực (Live Preview):** Admin có thể chuyển đổi linh hoạt giữa tab "Biên tập" và "Xem trước". Frontend được trang bị một trình biên dịch Markdown sang HTML (`parseMarkdown`) tự xây dựng để hiển thị chính xác bài viết trông như thế nào trước khi xuất bản lên trang chủ.
+
+---
+
+## 4. ĐIỂM SÁNG VỀ TRẢI NGHIỆM NGƯỜI DÙNG (UX/UI)
+
+1.  **Hiệu ứng chuyển động chất lượng cao (Animations):**
+    *   Sử dụng thư viện **Framer Motion** để tạo hiệu ứng chuyển cảnh mềm mại cho danh sách tin tức khi người dùng click đổi tab chuyên mục.
+    *   Ứng dụng bộ UI Component cao cấp **EldoraUI** ở các thành phần trang trí nổi bật:
+        *   `Marquee.tsx`: Tạo thanh chạy chữ tin nhanh mượt mà ở đầu trang chủ.
+        *   `ShineBorder.tsx`: Tạo đường viền phát sáng đổi màu liên tục chạy quanh số điện thoại Cấp cứu 24/7, gây ấn tượng thị giác mạnh mẽ.
+        *   `ShinyButton.tsx`: Tạo hiệu ứng ánh kim lướt qua trên mặt nút bấm đăng ký khám, kích thích hành vi nhấp chuột của người dùng.
+2.  **Tương thích mọi thiết bị (Responsive Layout):**
+    *   Giao diện được thiết kế tối ưu trên cả điện thoại di động, máy tính bảng và màn hình máy tính lớn bằng lưới Tailwind CSS (`grid-cols-1 md:grid-cols-3...`).
+    *   Trang bị menu ngăn kéo (Mobile Drawer Navbar) giúp thao tác điều hướng trên điện thoại vô cùng thuận tiện.
+3.  **Tối ưu hóa In ấn (Print CSS Friendly):**
+    *   Đặc thù của ngành y khoa cần in ấn phiếu đơn thuốc và bảng giá dịch vụ cho người bệnh. Hệ thống tích hợp sẵn nút "In đơn thuốc" và "In bảng giá" gọi lệnh máy in của hệ điều hành.
+    *   Trang bị thẻ CSS `@media print` thông minh: Khi in, trang web sẽ tự động ẩn toàn bộ các thành phần thừa như Thanh điều hướng (Navbar), Tiêu đề đầu trang (Header), Chân trang (Footer), các nút bấm lựa chọn... chỉ giữ lại đúng phần khung nội dung của Đơn thuốc điện tử hoặc Bảng giá viện phí giúp bản in sạch sẽ, chuyên nghiệp.
+
+---
+
+## 5. ĐÁNH GIÁ HỆ THỐNG & ĐỀ XUẤT CẢI TIẾN
+
+Mặc dù hệ thống đã hoạt động ổn định và đáp ứng đầy đủ các yêu cầu quản trị thông tin của một Trung tâm y tế, vẫn còn một số điểm cần cải tiến để nâng cấp hệ thống lên quy mô sản xuất thực tế (Production-ready):
+
+1.  **Nâng cấp cơ chế đăng nhập và bảo mật:**
+    *   *Hiện trạng:* Đăng nhập admin đang so sánh mật khẩu dạng văn bản thuần (Plaintext) và trả về token tĩnh lưu ở `localStorage`.
+    *   *Khắc phục:* Nên mã hóa mật khẩu trong cơ sở dữ liệu bằng thuật toán băm (ví dụ: `bcrypt`), sử dụng cơ chế chữ ký điện tử **JSON Web Token (JWT)** có thời gian hết hạn (expiration time) và lưu trữ token ở cookie bảo mật dạng `HttpOnly`.
+2.  **Số hóa hoàn toàn nghiệp vụ đặt lịch khám:**
+    *   *Hiện trạng:* Luồng đặt lịch khám trên Frontend gửi yêu cầu đăng ký lên Backend, tuy nhiên Backend mới chỉ in log ra thiết bị đầu cuối và tạo mã hẹn trực tiếp mà chưa lưu trữ thông tin này vào cơ sở dữ liệu.
+    *   *Khắc phục:* Cần tạo thêm bảng `bookings` trong cơ sở dữ liệu MySQL (`schema.sql`) để lưu trữ thông tin bệnh nhân đăng ký, từ đó lập trang quản trị danh sách lịch hẹn khám trong Admin CMS để cán bộ y tế duyệt ca trực.
+3.  **Đồng bộ hóa dữ liệu Đơn thuốc và Thuốc BHYT:**
+    *   *Hiện trạng:* Đơn thuốc điện tử và danh mục thuốc BHYT hiện đang dùng dữ liệu giả lập (mock data) nằm trực tiếp ở Frontend.
+    *   *Khắc phục:* Chuyển đổi các bảng danh mục thuốc, hoạt chất và hồ sơ đơn thuốc về cơ sở dữ liệu tập trung ở MySQL để Go Backend xử lý động hoàn toàn qua API.
